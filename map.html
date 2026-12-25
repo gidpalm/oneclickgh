@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GeoTracker — Live Map</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" />
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html, body { height: 100%; width: 100%; overflow: hidden; background: #000; color: #fff; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+        #map { height: 100%; width: 100%; background: #000; }
+        .header {
+            position: absolute; top: 12px; left: 12px; right: 12px;
+            display: flex; justify-content: space-between; align-items: center;
+            z-index: 1000; pointer-events: none;
+        }
+        .title { pointer-events: auto; color: #ffd700; font-size: 18px; font-weight: 800; letter-spacing: 1px; text-shadow: 0 0 8px rgba(255,215,0,.4); background: rgba(0,0,0,.7); padding: 8px 14px; border-radius: 8px; border: 1px solid #ffd700; backdrop-filter: blur(4px); }
+        .stats { pointer-events: auto; display: flex; gap: 10px; }
+        .stat { background: rgba(0,0,0,.7); border: 1px solid #333; padding: 6px 12px; border-radius: 6px; font-size: 12px; color: #ffd700; font-weight: 700; backdrop-filter: blur(4px); }
+        .stat .val { color: #fff; }
+        .controls {
+            position: absolute; bottom: 12px; left: 12px;
+            display: flex; flex-direction: column; gap: 8px;
+            z-index: 1000; pointer-events: auto;
+        }
+        .btn {
+            background: linear-gradient(135deg, #ffd700, #ffec8b); color: #000; border: none;
+            padding: 8px 14px; border-radius: 6px; font-weight: 800; font-size: 12px;
+            cursor: pointer; box-shadow: 0 4px 12px rgba(255,215,0,.4);
+        }
+        .btn:hover { filter: brightness(1.15); transform: translateY(-1px); }
+        .sidebar {
+            position: absolute; top: 12px; right: 12px; width: 340px;
+            max-height: 70vh; overflow-y: auto; z-index: 1000;
+            background: rgba(10,10,10,.9); border: 1px solid #ffd700;
+            border-radius: 12px; padding: 14px; pointer-events: auto;
+            backdrop-filter: blur(6px);
+        }
+        .sidebar h3 { color: #ffd700; font-size: 14px; margin-bottom: 10px; border-bottom: 1px solid #333; padding-bottom: 6px; }
+        .entry { padding: 8px; border-bottom: 1px solid #222; font-size: 12px; }
+        .entry:last-child { border-bottom: none; }
+        .entry .time { color: #888; font-size: 10px; }
+        .entry .ip { color: #ffd700; font-family: monospace; font-weight: 700; }
+        .entry .vpn { color: #ff6b6b; font-weight: 700; font-size: 10px; margin-left: 6px; }
+        .entry .geo { color: #4dd4ac; font-size: 10px; }
+        .entry .meta { color: #aaa; font-size: 10px; margin-top: 2px; }
+        .empty { color: #888; font-size: 12px; text-align: center; padding: 20px; }
+        .marker-popup { font-size: 12px; color: #000; max-width: 200px; }
+        .marker-popup b { color: #ffd700; }
+        .marker-popup a { color: #5b8cff; text-decoration: underline; }
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+    <div class="header">
+        <div class="title">GeoTracker — Live Map</div>
+        <div class="stats">
+            <div class="stat">Sessions <span class="val" id="statSessions">0</span></div>
+            <div class="stat">VPN <span class="val" id="statVpn">0</span></div>
+            <div class="stat">Clicks <span class="val" id="statClicks">0</span></div>
+        </div>
+    </div>
+    <div class="controls">
+        <button class="btn" id="btnClear">Clear Markers</button>
+    </div>
+    <div class="sidebar">
+        <h3>Live Sessions</h3>
+        <div id="sessionList"><div class="empty">Waiting for connections...</div></div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.js"></script>
+    <script>
+        // Initialize map with explicit size
+        var map = L.map('map', {
+            zoomControl: true,
+            center: [20.0, 0.0],
+            zoom: 2
+        });
+
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap',
+            maxZoom: 19
+        }).addTo(map);
+
+        // Force map to resize properly
+        setTimeout(function() { map.invalidateSize(); }, 100);
+
+        var markers = {};
+        var sessionList = document.getElementById('sessionList');
+        var sessionCount = 0, vpnCount = 0, clickCount = 0;
+
+        function updateStats() {
+            document.getElementById('statSessions').textContent = sessionCount;
+            document.getElementById('statVpn').textContent = vpnCount;
+            document.getElementById('statClicks').textContent = clickCount;
+        }
+
+        function addEntry(data) {
+            var div = document.createElement('div');
+            div.className = 'entry';
+            div.id = 'entry-' + (data.session_id || data.short_code || 'anon');
+            var lat = data.latitude, lng = data.longitude;
+            var hasCoords = lat != null && lng != null;
+            var ts = (data.timestamp || '').slice(11,16);
+            var meta = (data.device_type || '?') + ' · ' + (data.browser || '?');
+            if (data.prize_won) meta += ' · Won: ' + data.prize_won;
+
+            div.innerHTML =
+                '<div class="time">' + ts + '</div>' +
+                '<div><span class="ip">' + (data.ip_public || '?') + '</span>' +
+                (data.is_vpn ? ' <span class="vpn">[VPN]</span>' : '') + '</div>' +
+                (hasCoords ?
+                    '<div class="geo">📍 ' + lat.toFixed(4) + ', ' + lng.toFixed(4) +
+                    ' <span class="entry-meta">(' + (data.geo_source || '?') + ')</span></div>' :
+                    '<div class="geo">No location</div>') +
+                '<div class="meta">' + meta + '</div>';
+            sessionList.insertBefore(div, sessionList.firstChild);
+
+            if (hasCoords) {
+                var color = data.is_vpn ? '#ff6b6b' : (data.geo_source === 'browser_gps' ? '#4dd4ac' : '#ffd700');
+                var marker = L.circleMarker([lat, lng], {
+                    radius: 8, fillColor: color, color: '#000', weight: 1, fillOpacity: 0.9
+                }).addTo(map);
+                var popup = '<div class="marker-popup">' +
+                    '<b>' + (data.ip_public || '?') + '</b><br>' +
+                    (data.city || '') + ', ' + (data.country || '') + '<br>' +
+                    (data.geo_source || '?') + (data.is_vpn ? ' · VPN' : '') +
+                    '<br><a href="https://www.google.com/maps?q=' + lat + ',' + lng + '" target="_blank">Open in Google Maps</a>' +
+                    '</div>';
+                marker.bindPopup(popup);
+                markers[data.session_id || data.short_code || 'anon'] = marker;
+                if (Object.keys(markers).length === 1) map.setView([lat, lng], 13);
+            }
+        }
+
+        document.getElementById('btnClear').onclick = function() {
+            Object.values(markers).forEach(function(m) { map.removeLayer(m); });
+            markers = {};
+            sessionList.innerHTML = '<div class="empty">Cleared.</div>';
+            sessionCount = 0; vpnCount = 0; clickCount = 0;
+            updateStats();
+        };
+
+        var socket = io();
+        socket.on('connect', function() {
+            console.log('Connected to live map');
+        });
+        socket.on('new_session', function(data) {
+            sessionCount++;
+            if (data.is_vpn) vpnCount++;
+            updateStats();
+            addEntry(data);
+        });
+        socket.on('new_click', function(data) {
+            clickCount++;
+            updateStats();
+            addEntry(data);
+        });
+    </script>
+</body>
+</html>

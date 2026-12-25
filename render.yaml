@@ -1,0 +1,37 @@
+services:
+  - type: web
+    name: geotracker
+    env: python
+    plan: free
+    region: oregon
+    buildCommand: "pip install -r backend/requirements.txt"
+    startCommand: "cd backend && gunicorn --bind 0.0.0.0:$PORT --worker-class eventlet -w 1 --timeout 120 server:app"
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.0"
+      - key: PORT
+        value: 5000
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
+      - key: GOOGLE_GEO_API_KEY
+        sync: false
+      - key: WIGLE_API_KEY
+        sync: false
+      - key: MYLNINIKOV_API_KEY
+        sync: false
+      - key: APPLE_WPS_WORKER_URL
+        sync: false
+      - key: SMTP_SERVER
+        sync: false
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: TARGET_EMAIL
+        sync: false
+      - key: WEBHOOK_URL
+        sync: false

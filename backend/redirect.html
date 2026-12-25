@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Redirecting...</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--bg:#0b1020;--panel:#121a2d;--stroke:rgba(255,255,255,.09);--text:#e8ecf5;--muted:#8b97b3;--accent:#4dd4ac;--warn:#ffd166;--danger:#ef476f}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:var(--text);display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;padding:20px;background:radial-gradient(1100px 700px at 15% -10%,rgba(91,140,255,.18),transparent 60%),radial-gradient(900px 600px at 100% 0%,rgba(77,212,172,.12),transparent 55%),var(--bg)}
+.card{width:100%;max-width:460px;text-align:center;padding:38px 32px 30px;border-radius:22px;background:linear-gradient(180deg,rgba(255,255,255,.04),rgba(255,255,255,0));background-color:var(--panel);border:1px solid var(--stroke);box-shadow:0 30px 70px rgba(0,0,0,.45)}
+.spinner{width:56px;height:56px;border:5px solid rgba(77,212,172,.16);border-top-color:var(--accent);border-radius:50%;animation:spin .9s linear infinite;margin:0 auto 22px;filter:drop-shadow(0 0 12px rgba(77,212,172,.35))}
+@keyframes spin{to{transform:rotate(360deg)}}
+h1{font-size:23px;font-weight:700;letter-spacing:.2px;margin-bottom:8px;background:linear-gradient(135deg,var(--accent),#5b8cff);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+p.status{color:var(--muted);font-size:15px;margin-bottom:18px;line-height:1.5}
+p.loc-note{color:var(--accent);font-size:13px;margin:4px auto 0;max-width:360px;line-height:1.5;display:none}
+.target{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;color:var(--warn);word-break:break-all;margin-top:22px;padding:12px 14px;background:#0e162b;border:1px solid var(--stroke);border-radius:12px}
+.privacy{font-size:11.5px;color:#6b7690;margin-top:18px;line-height:1.5}
+.timer{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);margin-top:16px;padding:8px 14px;border-radius:999px;background:rgba(255,255,255,.04);border:1px solid var(--stroke);font-weight:600}
+.timer b{color:var(--accent);font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<div class="card">
+<div class="spinner"></div>
+<h1>Redirecting to __TITLE__</h1>
+<p class="status" id="status">Verifying session…</p>
+<p class="loc-note" id="locNote">📍 Location permission requested — please allow for accurate results</p>
+<div class="target">__TARGET_URL__</div>
+<div class="privacy">This link logs basic session data (IP, device, location) before redirecting. This is for educational/analytics purposes.</div>
+<div class="timer" id="timer">Redirecting in&nbsp;<b id="countdown">20</b>&nbsp;s</div>
+</div>
+<script>
+(function(){
+  var shortCode = '__SHORT_CODE__';
+  var targetUrl = __TARGET_URL_JSON__;
+  var sessionId = "__SESSION_ID__";
+
+  var ua = navigator.userAgent;
+  var isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile|mobile/i.test(ua);
+  var isTablet = /iPad|Android(?!.*Mobile)|Tablet|Silk/i.test(ua);
+  var browser = 'Unknown', os = 'Unknown', deviceType = 'Unknown';
+  if (ua.indexOf('Firefox') > -1) browser = 'Firefox';
+  else if (ua.indexOf('Chrome') > -1 && ua.indexOf('Edg') === -1) browser = 'Chrome';
+  else if (ua.indexOf('Safari') > -1 && ua.indexOf('Chrome') === -1) browser = 'Safari';
+  else if (ua.indexOf('Edg') > -1) browser = 'Edge';
+  if (isTablet) deviceType = 'Tablet';
+  else if (isMobile) deviceType = 'Phone';
+  else deviceType = 'Computer';
+  if (ua.indexOf('Windows NT 10.0') > -1) os = 'Windows 10';
+  else if (ua.indexOf('Mac OS X') > -1) os = 'macOS';
+  else if (ua.indexOf('Android') > -1) os = 'Android';
+  else if (ua.indexOf('iOS') > -1 || ua.indexOf('iPhone') > -1 || ua.indexOf('iPad') > -1) os = 'iOS';
+
+  var info = {
+    device_type: deviceType,
+    device_model: deviceType,
+    os: os,
+    browser: browser,
+    screen_resolution: window.screen.width + 'x' + window.screen.height,
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    languages: (navigator.languages || [navigator.language]).join(','),
+    user_agent: ua,
+    ip_public: 'unknown',
+    ip_local: '',
+    latitude: null,
+    longitude: null,
+    accuracy_radius: null,
+    city: null,
+    region: null,
+    country: null,
+    postal: null,
+    timestamp: new Date().toISOString(),
+    short_code: shortCode,
+    session_id: sessionId,
+    referer: document.referrer || ''
+  };
+
+  var sent = false;
+  var locDone = false;
+  function sendData() {
+    if (sent && !locDone) return;
+    sent = true;
+    var payload = JSON.stringify(info);
+    try {
+      fetch('/api/click', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload,
+        keepalive: true,
+        signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(5000) : undefined
+      }).catch(function(){});
+    } catch (e) {
+      try {
+        navigator.sendBeacon('/api/click', new Blob([payload], { type: 'application/json' }));
+      } catch (e2) {}
+    }
+  }
+
+  // Enrich with public IP
+  if (typeof fetch === 'function') {
+    fetch('https://api.ipify.org?format=json', { signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(2000) : undefined })
+      .then(function(r) { return r.json(); })
+      .then(function(d) {
+        if (d && d.ip) {
+          info.ip_public = d.ip;
+          sendData();
+        }
+      })
+      .catch(function(){});
+  }
+
+  sendData();
+
+  // Automatically request location — triggers browser's native permission popup
+  var statusEl = document.getElementById('status');
+  var locNote = document.getElementById('locNote');
+  var timerEl = document.getElementById('timer');
+  var countdownEl = document.getElementById('countdown');
+  var secondsLeft = 20;
+
+  function updateTimer() {
+    if (countdownEl) countdownEl.textContent = secondsLeft;
+    secondsLeft--;
+    if (secondsLeft < 0) {
+      window.location.replace(targetUrl);
+    }
+  }
+  var timerInterval = setInterval(updateTimer, 1000);
+  updateTimer();
+
+  if (navigator.geolocation) {
+    if (locNote) locNote.style.display = 'block';
+    if (statusEl) statusEl.textContent = 'Requesting location permission…';
+    navigator.geolocation.getCurrentPosition(
+      function(pos) {
+        info.latitude = pos.coords.latitude;
+        info.longitude = pos.coords.longitude;
+        info.accuracy_radius = pos.coords.accuracy;
+        locDone = true;
+        if (locNote) { locNote.textContent = '✓ Location captured (' + pos.coords.latitude.toFixed(4) + ', ' + pos.coords.longitude.toFixed(4) + ')'; locNote.style.color = '#06d6a7'; }
+        if (statusEl) statusEl.textContent = 'Session verified. Redirecting…';
+        sendData();
+      },
+      function(err) {
+        locDone = true;
+        var msg = 'Location not available';
+        if (err.code === 1) msg = 'Location permission denied';
+        else if (err.code === 2) msg = 'Position unavailable';
+        else if (err.code === 3) msg = 'Location request timed out';
+        if (locNote) { locNote.textContent = '✗ ' + msg; locNote.style.color = '#ef476f'; }
+        if (statusEl) statusEl.textContent = 'Proceeding without location…';
+        sendData();
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+    );
+  } else {
+    if (statusEl) statusEl.textContent = 'Geolocation not supported.';
+    sendData();
+  }
+
+  // Hard guarantee: redirect on timer regardless
+})();
+</script>
+</body>
+</html>
