@@ -1141,7 +1141,26 @@ footer{margin-top:8px;color:var(--muted);font-size:12px;text-align:center;paddin
 </section>
 
 <section class="section">
-  <div class="section-head"><h3>Tracking Links &amp; Clicks</h3><span class="count">{{recent_links|length}} links</span></div>
+  <div class="section-head"><h3>Create Tracking Link</h3></div>
+  <div style="padding:20px">
+    <form id="linkForm" onsubmit="createLink(event)" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <input type="url" id="targetUrl" placeholder="Target URL (https://...)" required style="flex:2;min-width:200px;padding:10px;border-radius:8px;border:1px solid var(--stroke);background:var(--panel2);color:var(--text);font-size:13px">
+      <input type="text" id="linkTitle" placeholder="Title / Recipient name" style="flex:1;min-width:150px;padding:10px;border-radius:8px;border:1px solid var(--stroke);background:var(--panel2);color:var(--text);font-size:13px">
+      <button type="submit" class="btn-clean movements" style="padding:10px 18px">Create Link</button>
+    </form>
+    <div id="linkResult" style="margin-top:16px;display:none;padding:14px;background:var(--panel2);border:1px solid var(--accent);border-radius:10px">
+      <div style="font-size:13px;color:var(--accent);font-weight:700;margin-bottom:6px">Link Created!</div>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:4px">Short URL:</div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <code id="shortUrl" style="flex:1;font-size:13px;color:var(--text);word-break:break-all"></code>
+        <button onclick="copyLink()" style="padding:6px 12px;border-radius:6px;border:1px solid var(--accent);background:var(--panel);color:var(--accent);cursor:pointer;font-size:12px;font-weight:600">Copy</button>
+      </div>
+      <div style="font-size:12px;color:var(--muted);margin-top:6px">Target: <span id="targetUrlResult" style="color:var(--text)"></span></div>
+      <div style="font-size:12px;color:var(--muted);margin-top:2px">Title: <span id="linkTitleResult" style="color:var(--text)"></span></div>
+    </div>
+  </div>
+</section>
+
   <div class="table-wrap">
   <table>
   <thead><tr>
@@ -1199,10 +1218,29 @@ async function clearRecords(type){
     else toast('Failed: '+(json.error||'unknown'),'err');
   }catch(e){toast('Error: '+e.message,'err');}
 }
+async function createLink(e){
+  e.preventDefault();
+  var targetUrl=document.getElementById('targetUrl').value.trim();
+  var title=document.getElementById('linkTitle').value.trim();
+  try{
+    var res=await fetch('/api/links',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({target_url:targetUrl,title:title})});
+    var json=await res.json();
+    if(res.ok){
+      document.getElementById('linkResult').style.display='block';
+      document.getElementById('shortUrl').textContent=json.short_url;
+      document.getElementById('targetUrlResult').textContent=json.target_url;
+      document.getElementById('linkTitleResult').textContent=json.title||'-';
+      document.getElementById('targetUrl').value='';
+      document.getElementById('linkTitle').value='';
+      toast('Link created!');
+    } else toast('Failed: '+(json.error||'unknown'),'err');
+  }catch(e){toast('Error: '+e.message,'err');}
+}
+function copyLink(){
+  var url=document.getElementById('shortUrl').textContent;
+  navigator.clipboard.writeText(url).then(function(){toast('Copied to clipboard!');}).catch(function(){toast('Copy failed','err');});
+}
 </script>
-</body></html>
-'''
-
 def check_admin():
     auth = request.headers.get('Authorization', '')
     if auth.startswith('Basic '):
