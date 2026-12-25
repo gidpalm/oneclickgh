@@ -33,7 +33,7 @@ _load_env()
 
 app = Flask(__name__)
 app.secret_key = os.environ.get('SECRET_KEY', 'dev-secret-change-me')
-socketio = SocketIO(app, cors_allowed_origins="*", async_mode='eventlet')
+socketio = SocketIO(app, cors_allowed_origins="*", async_mode='threading')
 
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'geotracker.db')
 
