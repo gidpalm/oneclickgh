@@ -1244,6 +1244,7 @@ function copyLink(){
 </body></html>
 '''
 
+def check_admin():
     auth = request.headers.get('Authorization', '')
     if auth.startswith('Basic '):
         import base64
