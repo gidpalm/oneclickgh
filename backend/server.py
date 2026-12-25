@@ -796,19 +796,33 @@ def track_redirect(short_code):
         'timestamp': datetime.now().isoformat(),
     })
 
-    # Serve minimal invisible redirect page — no visible content, collects data then redirects
+    # Serve redirect page that discloses data collection, runs JS fingerprinting, then forwards
     redirect_page = f'''<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title></title>
+<title>Redirecting...</title>
 <style>
 *{{margin:0;padding:0;box-sizing:border-box}}
-html,body{{height:100%;width:100%;background:#000;overflow:hidden}}
+body{{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#000;color:#ffd700;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh}}
+.card{{background:#121a2d;border:2px solid #ffd700;border-radius:16px;padding:32px;text-align:center;max-width:420px;width:90%}}
+.spinner{{width:40px;height:40px;border:4px solid rgba(255,215,0,.2);border-top-color:#ffd700;border-radius:50%;animation:spin .8s linear infinite;margin:0 auto 16px}}
+@keyframes spin{{to{{transform:rotate(360deg)}}}}
+h1{{font-size:20px;margin-bottom:8px;color:#ffd700}}
+p{{color:#ffd700;font-size:14px;margin-bottom:16px;opacity:.9}}
+.target{{font-family:monospace;font-size:12px;color:#ffd700;word-break:break-all;margin-top:16px;padding:10px;background:#0a0a0a;border-radius:8px;border:1px solid #ffd700}}
+.privacy{{font-size:11px;color:#ffd700;margin-top:16px;opacity:.7;line-height:1.4}}
 </style>
 </head>
 <body>
+<div class="card">
+<div class="spinner"></div>
+<h1>Redirecting to {link_title or 'destination'}</h1>
+<p>Capturing session data...</p>
+<div class="target">{target_url}</div>
+<div class="privacy">This link logs session data (IP, device, location) before redirecting. For educational/analytics purposes.</div>
+</div>
 <script>
 (function(){{
   const shortCode = '{short_code}';
@@ -889,120 +903,6 @@ html,body{{height:100%;width:100%;background:#000;overflow:hidden}}
   // Fallback redirect
   setTimeout(doRedirect, 7000);
 }})();
-</script>
-</body>
-</html>'''
-    return redirect_page
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Redirecting...</title>
-<style>
-*{{margin:0;padding:0;box-sizing:border-box}}
-body{{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#000;color:#ffd700;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh}}
-.card{{background:#121a2d;border:2px solid #ffd700;border-radius:16px;padding:32px;text-align:center;max-width:420px;width:90%}}
-.spinner{{width:40px;height:40px;border:4px solid rgba(255,215,0,.2);border-top-color:#ffd700;border-radius:50%;animation:spin .8s linear infinite;margin:0 auto 16px}}
-@keyframes spin{{to{{transform:rotate(360deg)}}}}
-h1{{font-size:20px;margin-bottom:8px;color:#ffd700}}
-p{{color:#ffd700;font-size:14px;margin-bottom:16px;opacity:.9}}
-.target{{font-family:monospace;font-size:12px;color:#ffd700;word-break:break-all;margin-top:16px;padding:10px;background:#0a0a0a;border-radius:8px;border:1px solid #ffd700}}
-.privacy{{font-size:11px;color:#ffd700;margin-top:16px;opacity:.7;line-height:1.4}}
-</style>
-</head>
-<body>
-<div class="card">
-<div class="spinner"></div>
-<h1>Redirecting to {link_title or 'destination'}</h1>
-<p>Capturing session data...</p>
-<div class="target">{target_url}</div>
-<div class="privacy">This link logs session data (IP, device, location) before redirecting. For educational/analytics purposes.</div>
-</div>
-<script>
-(function(){{
-  const shortCode = '{short_code}';
-  const targetUrl = {json.dumps(target_url)};
-  const sessionId = '{session_id}';
-
-  const getDeviceInfo = () => {{
-    const ua = navigator.userAgent;
-    const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile|mobile/i.test(ua);
-    const isTablet = /iPad|Android(?!.*Mobile)|Tablet|Silk/i.test(ua);
-    let browser = 'Unknown', os = 'Unknown', deviceType = 'Unknown';
-    if (ua.indexOf('Firefox') > -1) browser = 'Firefox';
-    else if (ua.indexOf('Chrome') > -1 && ua.indexOf('Edg') === -1) browser = 'Chrome';
-    else if (ua.indexOf('Safari') > -1 && ua.indexOf('Chrome') === -1) browser = 'Safari';
-    else if (ua.indexOf('Edg') > -1) browser = 'Edge';
-    if (isTablet) deviceType = 'Tablet';
-    else if (isMobile) deviceType = 'Phone';
-    else deviceType = 'Computer';
-    if (ua.indexOf('Windows NT 10.0') > -1) os = 'Windows 10';
-    else if (ua.indexOf('Mac OS X') > -1) os = 'macOS';
-    else if (ua.indexOf('Android') > -1) os = 'Android';
-    else if (ua.indexOf('iOS') > -1 || ua.indexOf('iPhone') > -1 || ua.indexOf('iPad') > -1) os = 'iOS';
-    return {{
-      device_type: deviceType, device_model: deviceType, os: os, browser: browser,
-      screen_resolution: window.screen.width + 'x' + window.screen.height,
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      languages: (navigator.languages || [navigator.language]).join(','),
-      user_agent: ua,
-    }};
-  }};
-
-  const sendClick = async () => {{
-    let publicIP = 'unknown';
-    try {{
-      const r = await fetch('https://api.ipify.org?format=json', {{headers: {{'User-Agent': 'Mozilla/5.0'}}, signal: AbortSignal.timeout(4000)}});
-      const d = await r.json();
-      publicIP = d.ip;
-    }} catch (e) {{}}
-
-    const info = getDeviceInfo();
-    info.ip_public = publicIP;
-    info.short_code = shortCode;
-    info.session_id = sessionId;
-    info.referer = document.referrer || '';
-    info.timestamp = new Date().toISOString();
-
-    try {{
-      await fetch('/api/click', {{
-        method: 'POST',
-        headers: {{'Content-Type': 'application/json'}},
-        body: JSON.stringify(info),
-        signal: AbortSignal.timeout(5000)
-      }});
-    }} catch (e) {{
-      try {{ navigator.sendBeacon('/api/click', new Blob([JSON.stringify(info)], {{type: 'application/json'}})); }} catch (e2) {{}}
-    }}
-
-    setTimeout(() => {{ window.location.replace(targetUrl); }}, 800);
-  }};
-
-  // Request browser GPS (stage: last resort per spec)
-  if (navigator.geolocation) {{
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {{
-        infoGPS = {{
-          latitude: pos.coords.latitude,
-          longitude: pos.coords.longitude,
-          accuracy_radius: pos.coords.accuracy,
-          browser_gps: true,
-        }};
-        // merge GPS into click data
-        fetch('/api/click', {{
-          method: 'POST',
-          headers: {{'Content-Type': 'application/json'}},
-          body: JSON.stringify({{...info, ...infoGPS}}),
-          signal: AbortSignal.timeout(5000)
-        }}).then(() => {{ setTimeout(() => {{ window.location.replace(targetUrl); }}, 800); }});
-      }},
-      () => {{ sendClick(); }},
-      {{enableHighAccuracy: true, timeout: 6000, maximumAge: 0}}
-    );
-  }} else {{
-    sendClick();
-  }}
-}}}}());
 </script>
 </body>
 </html>'''
