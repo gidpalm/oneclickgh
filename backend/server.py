@@ -1241,7 +1241,9 @@ function copyLink(){
   navigator.clipboard.writeText(url).then(function(){toast('Copied to clipboard!');}).catch(function(){toast('Copy failed','err');});
 }
 </script>
-def check_admin():
+</body></html>
+'''
+
     auth = request.headers.get('Authorization', '')
     if auth.startswith('Basic '):
         import base64
