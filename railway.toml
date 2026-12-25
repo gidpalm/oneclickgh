@@ -1,5 +1,5 @@
 [deploy]
-startCommand = "cd backend && gunicorn --bind 0.0.0.0:$PORT --worker-class eventlet -w 1 --timeout 120 server:app"
+startCommand = "cd backend && python server.py"
 healthcheckPath = "/health"
 healthcheckTimeout = 100
 

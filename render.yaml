@@ -5,7 +5,7 @@ services:
     plan: free
     region: oregon
     buildCommand: "pip install -r backend/requirements.txt"
-    startCommand: "cd backend && gunicorn --bind 0.0.0.0:$PORT --worker-class eventlet -w 1 --timeout 120 server:app"
+    startCommand: "cd backend && python server.py"
     envVars:
       - key: PYTHON_VERSION
         value: "3.11.0"
