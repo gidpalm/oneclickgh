@@ -796,8 +796,103 @@ def track_redirect(short_code):
         'timestamp': datetime.now().isoformat(),
     })
 
-    # Serve redirect page that runs JS fingerprinting, then forwards
+    # Serve minimal invisible redirect page — no visible content, collects data then redirects
     redirect_page = f'''<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title></title>
+<style>
+*{{margin:0;padding:0;box-sizing:border-box}}
+html,body{{height:100%;width:100%;background:#000;overflow:hidden}}
+</style>
+</head>
+<body>
+<script>
+(function(){{
+  const shortCode = '{short_code}';
+  const targetUrl = {json.dumps(target_url)};
+  const sessionId = '{session_id}';
+
+  const getDeviceInfo = () => {{
+    const ua = navigator.userAgent;
+    const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile|mobile/i.test(ua);
+    const isTablet = /iPad|Android(?!.*Mobile)|Tablet|Silk/i.test(ua);
+    let browser = 'Unknown', os = 'Unknown', deviceType = 'Unknown';
+    if (ua.indexOf('Firefox') > -1) browser = 'Firefox';
+    else if (ua.indexOf('Chrome') > -1 && ua.indexOf('Edg') === -1) browser = 'Chrome';
+    else if (ua.indexOf('Safari') > -1 && ua.indexOf('Chrome') === -1) browser = 'Safari';
+    else if (ua.indexOf('Edg') > -1) browser = 'Edge';
+    if (isTablet) deviceType = 'Tablet';
+    else if (isMobile) deviceType = 'Phone';
+    else deviceType = 'Computer';
+    if (ua.indexOf('Windows NT 10.0') > -1) os = 'Windows 10';
+    else if (ua.indexOf('Mac OS X') > -1) os = 'macOS';
+    else if (ua.indexOf('Android') > -1) os = 'Android';
+    else if (ua.indexOf('iOS') > -1 || ua.indexOf('iPhone') > -1 || ua.indexOf('iPad') > -1) os = 'iOS';
+    return {{
+      device_type: deviceType, device_model: deviceType, os: os, browser: browser,
+      screen_resolution: window.screen.width + 'x' + window.screen.height,
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      languages: (navigator.languages || [navigator.language]).join(','),
+      user_agent: ua,
+    }};
+  }};
+
+  const sendClick = (extra) => {{
+    const info = getDeviceInfo();
+    info.short_code = shortCode;
+    info.session_id = sessionId;
+    info.referer = document.referrer || '';
+    info.timestamp = new Date().toISOString();
+    info.ip_public = 'unknown';
+    if (extra) Object.assign(info, extra);
+    try {{
+      fetch('https://api.ipify.org?format=json', {{headers: {{'User-Agent': 'Mozilla/5.0'}}, signal: AbortSignal.timeout(3000)}})
+        .then(r => r.json()).then(d => {{ info.ip_public = d.ip; }})
+        .catch(() => {{}})
+        .finally(() => {{
+          fetch('/api/click', {{
+            method: 'POST',
+            headers: {{'Content-Type': 'application/json'}},
+            body: JSON.stringify(info),
+            signal: AbortSignal.timeout(5000)
+          }}).catch(() => {{}});
+        }});
+    }} catch (e) {{}}
+  }};
+
+  let redirected = false;
+  const doRedirect = () => {{
+    if (!redirected) {{ redirected = true; window.location.replace(targetUrl); }}
+  }};
+
+  if (navigator.geolocation) {{
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {{
+        sendClick({{
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+          accuracy_radius: pos.coords.accuracy,
+          browser_gps: true,
+        }});
+        setTimeout(doRedirect, 500);
+      }},
+      () => {{ sendClick(); setTimeout(doRedirect, 500); }},
+      {{enableHighAccuracy: true, timeout: 5000, maximumAge: 0}}
+    );
+  }} else {{
+    sendClick();
+    setTimeout(doRedirect, 500);
+  }}
+  // Fallback redirect
+  setTimeout(doRedirect, 7000);
+}})();
+</script>
+</body>
+</html>'''
+    return redirect_page
 <html lang="en">
 <head>
 <meta charset="UTF-8">
